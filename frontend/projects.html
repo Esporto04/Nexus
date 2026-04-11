@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>NEXUS — Projects</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,600;0,9..40,700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/assets/css/style.css" />
+    <link rel="stylesheet" href="/assets/css/glass.css" />
+    <link rel="stylesheet" href="/assets/css/dashboard.css" />
+  </head>
+  <body>
+    <div class="nexus-shell">
+      <aside class="nexus-sidebar glass" id="nexus-sidebar"></aside>
+      <main class="nexus-main">
+        <div class="page-head">
+          <div>
+            <h1>Projects</h1>
+            <p style="margin: 0">Track delivery, submissions, and final demo links.</p>
+          </div>
+          <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center">
+            <input
+              type="search"
+              id="project-search"
+              placeholder="Search…"
+              style="width: 200px"
+            />
+            <button type="button" class="btn secondary" id="project-search-go">Search</button>
+            <button type="button" class="btn" id="btn-new-project">+ New project</button>
+          </div>
+        </div>
+        <div class="grid-cards" id="projects-grid"></div>
+      </main>
+    </div>
+    <div class="modal-overlay" id="workspace-overlay">
+      <div
+        class="modal glass glass-card glow-ring"
+        id="workspace-panel"
+        style="width: min(920px, 100%); max-height: 92vh; overflow-y: auto"
+      ></div>
+    </div>
+    <div class="modal-overlay" id="new-project-modal">
+      <div class="modal glass glass-card glow-ring">
+        <h2 style="margin-top: 0">New project</h2>
+        <form id="form-new-project" class="form-grid">
+          <div>
+            <label>Project title</label>
+            <input name="title" required />
+          </div>
+          <div>
+            <label>Description</label>
+            <textarea name="description" rows="3"></textarea>
+          </div>
+          <div>
+            <label>Hackathon ID (optional)</label>
+            <input name="hackathon_id" type="number" placeholder="e.g. 1" />
+          </div>
+          <div>
+            <label>Team members (public UIDs, comma-separated)</label>
+            <input name="team_members" placeholder="ABC123, DEF456" />
+          </div>
+          <div>
+            <label>Deadline</label>
+            <input name="deadline" placeholder="e.g. 2026-04-20" />
+          </div>
+          <button type="submit" class="btn">Create</button>
+          <button type="button" class="btn secondary" id="new-project-close">Cancel</button>
+        </form>
+      </div>
+    </div>
+    <div class="modal-overlay" id="final-modal">
+      <div class="modal glass glass-card glow-ring">
+        <h3 style="margin-top: 0">Final project submission</h3>
+        <form id="form-final" class="form-grid" onsubmit="submitFinal(event)">
+          <div>
+            <label>Deployment link</label>
+            <input id="final-deploy" type="url" required />
+          </div>
+          <div>
+            <label>GitHub repository</label>
+            <input id="final-github" type="url" required />
+          </div>
+          <button type="submit" class="btn">Confirm</button>
+          <button
+            type="button"
+            class="btn secondary"
+            onclick="document.getElementById('final-modal').classList.remove('show')"
+          >
+            Cancel
+          </button>
+        </form>
+      </div>
+    </div>
+    <script src="/assets/js/auth.js"></script>
+    <script src="/assets/js/dashboard.js"></script>
+    <script src="/assets/js/project.js"></script>
+    <script>
+      requireAuthPage();
+      nexusNav("projects");
+      loadProjectsList();
+      document.getElementById("project-search-go").onclick = () => loadProjectsList();
+      document.getElementById("project-search").onkeydown = (e) => {
+        if (e.key === "Enter") loadProjectsList();
+      };
+      document.getElementById("btn-new-project").onclick = () =>
+        document.getElementById("new-project-modal").classList.add("show");
+      document.getElementById("new-project-close").onclick = () =>
+        document.getElementById("new-project-modal").classList.remove("show");
+      document.getElementById("form-new-project").onsubmit = async (e) => {
+        e.preventDefault();
+        const fd = new FormData(e.target);
+        const body = {
+          title: fd.get("title"),
+          description: fd.get("description"),
+          deadline: fd.get("deadline"),
+        };
+        const hid = (fd.get("hackathon_id") || "").toString().trim();
+        if (hid) {
+          const n = Number(hid);
+          if (!Number.isNaN(n) && n > 0) body.hackathon_id = n;
+        }
+        const tm = fd.get("team_members");
+        if (tm)
+          body.team_members = tm
+            .toString()
+            .split(",")
+            .map((s) => s.trim())
+            .filter(Boolean);
+        await api("/api/projects", { method: "POST", body });
+        toast("Project created");
+        document.getElementById("new-project-modal").classList.remove("show");
+        e.target.reset();
+        loadProjectsList();
+      };
+      document.getElementById("workspace-overlay").addEventListener("click", (e) => {
+        if (e.target.id === "workspace-overlay")
+          document.getElementById("workspace-overlay").classList.remove("show");
+      });
+    </script>
+  </body>
+</html>

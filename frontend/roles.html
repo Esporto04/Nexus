@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>NEXUS — Roles</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,600;0,9..40,700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/assets/css/style.css" />
+    <link rel="stylesheet" href="/assets/css/glass.css" />
+    <link rel="stylesheet" href="/assets/css/dashboard.css" />
+  </head>
+  <body>
+    <div class="nexus-shell">
+      <aside class="nexus-sidebar glass" id="nexus-sidebar"></aside>
+      <main class="nexus-main">
+        <div class="page-head">
+          <div>
+            <h1>Roles</h1>
+            <p style="margin: 0">Squad composition for high-signal hackathons.</p>
+          </div>
+        </div>
+        <div class="grid-cards" id="roles-grid"></div>
+      </main>
+    </div>
+    <script src="/assets/js/auth.js"></script>
+    <script src="/assets/js/dashboard.js"></script>
+    <script>
+      requireAuthPage();
+      nexusNav("roles");
+      function esc(s) {
+        const d = document.createElement("div");
+        d.textContent = s || "";
+        return d.innerHTML;
+      }
+      api("/api/roles/catalog")
+        .then((data) => {
+          const grid = document.getElementById("roles-grid");
+          grid.innerHTML = (data.roles || [])
+            .map(
+              (r) => `
+            <div class="glass glass-card glow-ring">
+              <h3 style="margin-top:0;">${esc(r.name)}</h3>
+              <p style="font-size:0.9rem;">${esc(r.description)}</p>
+              <p style="font-size:0.85rem;color:var(--muted);"><strong>Required skills:</strong> ${esc((r.skills || []).join(", "))}</p>
+              <p style="font-size:0.85rem;margin:0.5rem 0;"><strong>Members:</strong></p>
+              <div style="display:flex;flex-wrap:wrap;gap:0.35rem;">
+                ${(r.members || [])
+                  .map(
+                    (m) =>
+                      `<a class="badge" href="/profile?uid=${encodeURIComponent(m.public_uid)}" style="text-decoration:none;">${esc(m.name)}</a>`
+                  )
+                  .join("") || '<span style="color:var(--muted);">No one yet</span>'}
+              </div>
+              <button type="button" class="btn secondary invite-btn" data-role="${esc(r.name)}" style="margin-top:1rem;width:100%;">Invite flow</button>
+            </div>`
+            )
+            .join("");
+          grid.querySelectorAll(".invite-btn").forEach((btn) => {
+            btn.addEventListener("click", () => {
+              const role = btn.getAttribute("data-role");
+              toast(`Use Hackathons → team → invite and assign ${role}`);
+            });
+          });
+        })
+        .catch((e) => toast(e.message, true));
+    </script>
+  </body>
+</html>

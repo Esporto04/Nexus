@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>NEXUS — Sign in</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,600;0,9..40,700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/assets/css/style.css" />
+    <link rel="stylesheet" href="/assets/css/glass.css" />
+  </head>
+  <body>
+    <div
+      style="
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 1.5rem;
+      "
+    >
+      <div class="glass glow-ring" style="width: min(440px, 100%); padding: 2rem">
+        <h1 style="text-align: center; margin-bottom: 0.25rem">NEXUS</h1>
+        <p style="text-align: center; margin-bottom: 1.5rem">
+          Hackathon team management
+        </p>
+        <div style="display: flex; gap: 0.5rem; margin-bottom: 1rem">
+          <button type="button" class="btn secondary" id="tab-login" style="flex: 1">
+            Login
+          </button>
+          <button type="button" class="btn secondary" id="tab-signup" style="flex: 1">
+            Sign up
+          </button>
+        </div>
+        <div id="panel-login">
+          <form id="form-login" class="form-grid">
+            <div>
+              <label>Email</label>
+              <input name="email" type="email" required autocomplete="username" />
+            </div>
+            <div>
+              <label>Password</label>
+              <input
+                name="password"
+                type="password"
+                required
+                autocomplete="current-password"
+              />
+            </div>
+            <button type="submit" class="btn" style="width: 100%">Enter</button>
+          </form>
+        </div>
+        <div id="panel-signup" style="display: none">
+          <form id="form-signup" class="form-grid" enctype="multipart/form-data">
+            <div>
+              <label>Name</label>
+              <input name="name" required />
+            </div>
+            <div>
+              <label>Email</label>
+              <input name="email" type="email" required />
+            </div>
+            <div>
+              <label>Phone</label>
+              <input name="phone" type="tel" />
+            </div>
+            <div>
+              <label>Password</label>
+              <input name="password" type="password" required minlength="6" />
+            </div>
+            <div>
+              <label>Profile photo</label>
+              <input name="profile_photo" type="file" accept="image/*" />
+            </div>
+            <div>
+              <label>Preferred role</label>
+              <select name="preferred_role">
+                <option value="">Select…</option>
+                <option>Planning Lead</option>
+                <option>Pitch Lead</option>
+                <option>Backend Developer</option>
+                <option>Frontend Developer</option>
+                <option>Research Lead</option>
+              </select>
+            </div>
+            <div>
+              <label>Skill level</label>
+              <select name="skill_level">
+                <option value="">Select…</option>
+                <option>Beginner</option>
+                <option>Intermediate</option>
+                <option>Advanced</option>
+                <option>Expert</option>
+              </select>
+            </div>
+            <div>
+              <label>Experience</label>
+              <textarea name="experience" rows="2" placeholder="Brief background"></textarea>
+            </div>
+            <button type="submit" class="btn" style="width: 100%">Request access</button>
+          </form>
+        </div>
+        <p
+          id="auth-msg"
+          style="margin-top: 1rem; text-align: center; display: none"
+        ></p>
+      </div>
+    </div>
+    <script src="/assets/js/auth.js"></script>
+    <script>
+      const tabLogin = document.getElementById("tab-login");
+      const tabSignup = document.getElementById("tab-signup");
+      const panelLogin = document.getElementById("panel-login");
+      const panelSignup = document.getElementById("panel-signup");
+      function showLogin() {
+        panelLogin.style.display = "block";
+        panelSignup.style.display = "none";
+        tabLogin.classList.remove("secondary");
+        tabSignup.classList.add("secondary");
+      }
+      function showSignup() {
+        panelLogin.style.display = "none";
+        panelSignup.style.display = "block";
+        tabSignup.classList.remove("secondary");
+        tabLogin.classList.add("secondary");
+      }
+      tabLogin.addEventListener("click", showLogin);
+      tabSignup.addEventListener("click", showSignup);
+      fetchMe().then((u) => {
+        if (u) window.location.href = "/dashboard";
+      });
+      document.getElementById("form-login").onsubmit = async (e) => {
+        e.preventDefault();
+        const fd = new FormData(e.target);
+        const msg = document.getElementById("auth-msg");
+        try {
+          await api("/api/auth/login", {
+            method: "POST",
+            body: {
+              email: fd.get("email"),
+              password: fd.get("password"),
+            },
+          });
+          window.location.href = "/dashboard";
+        } catch (err) {
+          msg.style.display = "block";
+          msg.style.color = "var(--danger)";
+          msg.textContent =
+            err.data?.pending
+              ? "Your request is pending admin approval."
+              : err.message;
+        }
+      };
+      document.getElementById("form-signup").onsubmit = async (e) => {
+        e.preventDefault();
+        const msg = document.getElementById("auth-msg");
+        const form = e.target;
+        const body = new FormData(form);
+        try {
+          const res = await fetch("/api/auth/register", {
+            method: "POST",
+            credentials: "include",
+            body: body,
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) throw new Error(data.error || "Registration failed");
+          msg.style.display = "block";
+          msg.style.color = "var(--teal)";
+          msg.textContent =
+            data.message || "Your request is pending admin approval.";
+          showLogin();
+        } catch (err) {
+          msg.style.display = "block";
+          msg.style.color = "var(--danger)";
+          msg.textContent = err.message;
+        }
+      };
+    </script>
+  </body>
+</html>

@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>NEXUS — Hackathons</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,600;0,9..40,700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/assets/css/style.css" />
+    <link rel="stylesheet" href="/assets/css/glass.css" />
+    <link rel="stylesheet" href="/assets/css/dashboard.css" />
+  </head>
+  <body>
+    <div class="nexus-shell">
+      <aside class="nexus-sidebar glass" id="nexus-sidebar"></aside>
+      <main class="nexus-main">
+        <div class="page-head">
+          <div>
+            <h1>Hackathons</h1>
+            <p style="margin: 0">Create teams, invite by role, and compete.</p>
+          </div>
+          <button type="button" class="btn" id="btn-new-hack" style="display: none">
+            + New hackathon
+          </button>
+        </div>
+        <div id="admin-hack-form" class="glass glass-card" style="display: none; margin-bottom: 1.25rem">
+          <h3 style="margin-top: 0">Create hackathon (admin)</h3>
+          <form id="form-hackathon" class="form-grid" style="max-width: 560px">
+            <div>
+              <label>Name</label>
+              <input name="name" required />
+            </div>
+            <div>
+              <label>Date</label>
+              <input name="date" />
+            </div>
+            <div>
+              <label>Mode</label>
+              <input name="mode" placeholder="e.g. Hybrid" />
+            </div>
+            <div>
+              <label>Location</label>
+              <input name="location" />
+            </div>
+            <div>
+              <label>Description</label>
+              <textarea name="description" rows="2"></textarea>
+            </div>
+            <div>
+              <label>Official link</label>
+              <input name="official_link" type="url" />
+            </div>
+            <div>
+              <label>Team size</label>
+              <input name="team_size" type="number" min="2" value="5" />
+            </div>
+            <button type="submit" class="btn">Publish</button>
+          </form>
+        </div>
+        <div class="grid-cards" id="hackathons-grid"></div>
+        <div id="team-section" style="display: none; margin-top: 2rem">
+          <h2 id="team-hack-title">Teams</h2>
+          <div id="teams-wrap" class="grid-cards" style="margin-top: 1rem"></div>
+          <div id="team-builder-host" style="margin-top: 1.5rem"></div>
+        </div>
+      </main>
+    </div>
+    <div class="modal-overlay" id="invite-modal">
+      <div class="modal glass glass-card glow-ring">
+        <h3 style="margin-top: 0">Invite member</h3>
+        <p style="color: var(--muted); font-size: 0.9rem">
+          Enter teammate public UID or email and role.
+        </p>
+        <form id="form-invite" class="form-grid" style="margin-top: 1rem">
+          <input type="hidden" id="invite-team-id" />
+          <div>
+            <label>User UID or email</label>
+            <input id="invite-user" required />
+          </div>
+          <div>
+            <label>Role</label>
+            <select id="invite-role">
+              <option>Planning Lead</option>
+              <option>Pitch Lead</option>
+              <option>Backend Developer</option>
+              <option>Frontend Developer</option>
+              <option>Research Lead</option>
+            </select>
+          </div>
+          <button type="submit" class="btn">Send invite</button>
+          <button type="button" class="btn secondary" id="invite-close">Cancel</button>
+        </form>
+      </div>
+    </div>
+    <script src="/assets/js/auth.js"></script>
+    <script src="/assets/js/dashboard.js"></script>
+    <script src="/assets/js/teamBuilder.js"></script>
+    <script>
+      requireAuthPage();
+      nexusNav("hackathons");
+      let currentHackId = null;
+      let currentTeamId = null;
+      let meUser = null;
+
+      function esc(s) {
+        const d = document.createElement("div");
+        d.textContent = s || "";
+        return d.innerHTML;
+      }
+
+      async function refreshMe() {
+        const d = await api("/api/auth/me");
+        meUser = d.user;
+        if (meUser?.is_admin) {
+          document.getElementById("btn-new-hack").style.display = "inline-flex";
+          document.getElementById("admin-hack-form").style.display = "block";
+        }
+      }
+
+      async function loadHackathons() {
+        const data = await api("/api/hackathons");
+        const grid = document.getElementById("hackathons-grid");
+        grid.innerHTML = (data.hackathons || [])
+          .map(
+            (h) => `
+          <div class="glass glass-card glow-ring hack-card" data-id="${h.id}" style="cursor:pointer;">
+            <h3 style="margin-top:0;">${esc(h.name)}</h3>
+            <p style="font-size:0.88rem;margin:0.35rem 0;">${esc(h.description || "").slice(0, 140)}${(h.description || "").length > 140 ? "…" : ""}</p>
+            <p style="font-size:0.8rem;color:var(--muted);">${esc(h.date || "TBD")} · ${esc(h.mode || "")} · ${esc(h.location || "")}</p>
+            ${h.official_link ? `<a href="${esc(h.official_link)}" target="_blank" rel="noopener">Official link</a>` : ""}
+            <p style="margin-top:0.5rem;"><span class="badge">Team size ${h.team_size || 5}</span></p>
+          </div>`
+          )
+          .join("");
+        document.querySelectorAll(".hack-card").forEach((el) => {
+          el.addEventListener("click", () => {
+            currentHackId = Number(el.getAttribute("data-id"));
+            document.getElementById("team-hack-title").textContent =
+              "Teams — " + el.querySelector("h3").textContent;
+            document.getElementById("team-section").style.display = "block";
+            loadTeams(currentHackId);
+          });
+        });
+      }
+
+      async function loadTeams(hid) {
+        const data = await api(`/api/hackathons/${hid}/teams`);
+        const wrap = document.getElementById("teams-wrap");
+        wrap.innerHTML = (data.teams || [])
+          .map(
+            (t) => `
+          <div class="glass glass-card team-card" data-id="${t.id}">
+            <h4 style="margin:0;">${esc(t.name)}</h4>
+            <p style="font-size:0.85rem;color:var(--muted);">${(t.members || []).length} members · ${t.pending_invites || 0} pending invites</p>
+            <div style="display:flex;flex-wrap:wrap;gap:0.5rem;margin-top:0.75rem;">
+              <button type="button" class="btn secondary btn-join-team" data-id="${t.id}">Join team</button>
+              <button type="button" class="btn secondary btn-open-team" data-id="${t.id}">Team builder</button>
+            </div>
+          </div>`
+          )
+          .join("");
+        wrap.innerHTML += `<div class="glass glass-card" style="display:flex;align-items:center;justify-content:center;">
+          <button type="button" class="btn" id="btn-create-team">+ Create team</button>
+        </div>`;
+        document.getElementById("btn-create-team").onclick = async () => {
+          const name = prompt("Team name?");
+          await api(`/api/hackathons/${hid}/teams`, {
+            method: "POST",
+            body: { name: name || "" },
+          });
+          toast("Team created");
+          loadTeams(hid);
+        };
+        wrap.querySelectorAll(".btn-join-team").forEach((btn) => {
+          btn.onclick = async (e) => {
+            e.stopPropagation();
+            const tid = Number(btn.getAttribute("data-id"));
+            const role = prompt("Role to join as?", "Research Lead");
+            await api(`/api/teams/${tid}/join`, {
+              method: "POST",
+              body: { role: role || "Research Lead" },
+            });
+            toast("Joined team");
+            loadTeams(hid);
+          };
+        });
+        wrap.querySelectorAll(".btn-open-team").forEach((btn) => {
+          btn.onclick = async (e) => {
+            e.stopPropagation();
+            const tid = Number(btn.getAttribute("data-id"));
+            currentTeamId = tid;
+            const team = await api(`/api/teams/${tid}`);
+            const host = document.getElementById("team-builder-host");
+            window.renderTeamBuilder(host, team, (role) => {
+              document.getElementById("invite-team-id").value = String(tid);
+              document.getElementById("invite-role").value = role;
+              document.getElementById("invite-modal").classList.add("show");
+            });
+          };
+        });
+      }
+
+      document.getElementById("form-hackathon").onsubmit = async (e) => {
+        e.preventDefault();
+        const fd = new FormData(e.target);
+        await api("/api/hackathons", {
+          method: "POST",
+          body: Object.fromEntries(fd.entries()),
+        });
+        toast("Hackathon created");
+        e.target.reset();
+        loadHackathons();
+      };
+
+      document.getElementById("invite-close").onclick = () =>
+        document.getElementById("invite-modal").classList.remove("show");
+      document.getElementById("form-invite").onsubmit = async (e) => {
+        e.preventDefault();
+        const tid = Number(document.getElementById("invite-team-id").value);
+        const user = document.getElementById("invite-user").value.trim();
+        const role = document.getElementById("invite-role").value;
+        await api(`/api/teams/${tid}/invite`, {
+          method: "POST",
+          body: { user_uid: user, role },
+        });
+        toast("Invitation sent");
+        document.getElementById("invite-modal").classList.remove("show");
+        if (currentHackId) loadTeams(currentHackId);
+      };
+
+      document.getElementById("btn-new-hack").onclick = () => {
+        document.getElementById("admin-hack-form").scrollIntoView({
+          behavior: "smooth",
+        });
+      };
+
+      refreshMe()
+        .then(() => loadHackathons())
+        .catch((e) => toast(e.message, true));
+
+      api("/api/invitations/my")
+        .then((d) => {
+          if (!d.invitations?.length) return;
+          const banner = document.createElement("div");
+          banner.className = "glass glass-card";
+          banner.style.marginBottom = "1rem";
+          banner.innerHTML =
+            "<h3 style='margin-top:0;'>Pending invites</h3>" +
+            d.invitations
+              .map(
+                (i) =>
+                  `<div style='display:flex;justify-content:space-between;align-items:center;gap:0.5rem;padding:0.35rem 0;border-bottom:1px solid rgba(255,255,255,0.06);'><span>Team #${i.team?.id} — ${esc(i.role)}</span><button class='btn' data-iid='${i.id}'>Accept</button></div>`
+              )
+              .join("");
+          banner.querySelectorAll("button[data-iid]").forEach((btn) => {
+            btn.onclick = async () => {
+              await api(`/api/invitations/${btn.getAttribute("data-iid")}/accept`, {
+                method: "POST",
+              });
+              toast("Invite accepted");
+              banner.remove();
+            };
+          });
+          document.querySelector(".nexus-main").prepend(banner);
+        })
+        .catch(() => {});
+    </script>
+  </body>
+</html>

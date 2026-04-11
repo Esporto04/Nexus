@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>NEXUS — Profile</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,600;0,9..40,700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/assets/css/style.css" />
+    <link rel="stylesheet" href="/assets/css/glass.css" />
+    <link rel="stylesheet" href="/assets/css/dashboard.css" />
+  </head>
+  <body>
+    <div class="nexus-shell">
+      <aside class="nexus-sidebar glass" id="nexus-sidebar"></aside>
+      <main class="nexus-main">
+        <div class="page-head">
+          <div>
+            <h1>Profile</h1>
+            <p style="margin: 0" id="profile-sub">Your NEXUS identity.</p>
+          </div>
+          <div style="display: flex; gap: 0.5rem">
+            <button type="button" class="btn secondary" id="btn-settings">Settings</button>
+            <button type="button" class="btn secondary" id="btn-logout-profile">Logout</button>
+          </div>
+        </div>
+        <div class="glass glass-card glow-ring" style="max-width: 720px">
+          <div style="display: flex; gap: 1.25rem; flex-wrap: wrap; align-items: center">
+            <img
+              id="profile-photo"
+              class="member-avatar"
+              style="width: 88px; height: 88px; border-radius: 20px; display: none"
+              alt=""
+            />
+            <div
+              id="profile-photo-ph"
+              class="member-avatar placeholder"
+              style="width: 88px; height: 88px; border-radius: 20px; font-size: 1.5rem"
+            >
+              ?
+            </div>
+            <div>
+              <h2 id="profile-name" style="margin: 0">—</h2>
+              <p id="profile-email" style="margin: 0.25rem 0 0; color: var(--muted)">—</p>
+              <p style="margin: 0.5rem 0 0">
+                <span class="badge" id="profile-uid"></span>
+                <span class="badge" id="profile-role"></span>
+                <span class="badge" id="profile-points"></span>
+              </p>
+            </div>
+          </div>
+          <div style="margin-top: 1.25rem">
+            <p><strong>Skill level:</strong> <span id="profile-skill">—</span></p>
+            <p><strong>Experience:</strong> <span id="profile-exp">—</span></p>
+          </div>
+        </div>
+        <h2 style="margin-top: 2rem">Project history</h2>
+        <div class="grid-cards" id="profile-projects"></div>
+      </main>
+    </div>
+    <div class="modal-overlay" id="settings-modal">
+      <div class="modal glass glass-card glow-ring">
+        <h2 style="margin-top: 0">Settings</h2>
+        <p style="color: var(--muted)">Admin panel is available from Settings → Admin Mode.</p>
+        <p id="profile-admin-wrap" style="display: none; margin-top: 1rem">
+          <a class="btn" href="/admin">Admin mode</a>
+        </p>
+        <button type="button" class="btn secondary" style="margin-top: 1rem" id="settings-close">
+          Close
+        </button>
+      </div>
+    </div>
+    <script src="/assets/js/auth.js"></script>
+    <script src="/assets/js/dashboard.js"></script>
+    <script>
+      requireAuthPage();
+      nexusNav("profile");
+      document.getElementById("settings-close").onclick = () =>
+        document.getElementById("settings-modal").classList.remove("show");
+      document.getElementById("btn-settings").onclick = () =>
+        document.getElementById("settings-modal").classList.add("show");
+      document.getElementById("btn-logout-profile").onclick = () => {
+        api("/api/auth/logout", { method: "POST" }).then(() => {
+          window.location.href = "/";
+        });
+      };
+
+      const params = new URLSearchParams(window.location.search);
+      const uid = params.get("uid");
+
+      function esc(s) {
+        const d = document.createElement("div");
+        d.textContent = s || "";
+        return d.innerHTML;
+      }
+
+      function renderUser(u, projects) {
+        document.getElementById("profile-name").textContent = u.name;
+        document.getElementById("profile-email").textContent = u.email;
+        document.getElementById("profile-uid").textContent = "UID " + u.public_uid;
+        document.getElementById("profile-role").textContent = u.preferred_role || "Member";
+        document.getElementById("profile-points").textContent = (u.points ?? 0) + " pts";
+        document.getElementById("profile-skill").textContent = u.skill_level || "—";
+        document.getElementById("profile-exp").textContent = u.experience || "—";
+        const ph = document.getElementById("profile-photo");
+        const phPl = document.getElementById("profile-photo-ph");
+        if (u.profile_photo) {
+          ph.src = u.profile_photo;
+          ph.style.display = "block";
+          phPl.style.display = "none";
+        } else {
+          ph.style.display = "none";
+          phPl.style.display = "flex";
+          phPl.textContent = (u.name || "?")[0];
+        }
+        const grid = document.getElementById("profile-projects");
+        grid.innerHTML = (projects || [])
+          .map(
+            (p) => `
+          <div class="glass glass-card">
+            <h4 style="margin:0;">${esc(p.title)}</h4>
+            <p style="font-size:0.85rem;color:var(--muted);margin:0.35rem 0 0;">${esc(p.status || "")}</p>
+          </div>`
+          )
+          .join("");
+        if (!(projects || []).length)
+          grid.innerHTML = '<p class="empty-state">No projects yet.</p>';
+      }
+
+      if (uid) {
+        document.getElementById("profile-sub").textContent = "Member profile.";
+        api(`/api/users/${encodeURIComponent(uid)}`)
+          .then((d) => renderUser(d.user, d.projects))
+          .catch((e) => toast(e.message, true));
+      } else {
+        Promise.all([api("/api/auth/me"), api("/api/projects")]).then(([me, pr]) => {
+          const u = me.user;
+          if (!u) return;
+          if (u && (u.is_admin === true || u.is_admin === 1))
+            document.getElementById("profile-admin-wrap").style.display = "block";
+          renderUser(u, pr.projects || []);
+        });
+      }
+    </script>
+  </body>
+</html>

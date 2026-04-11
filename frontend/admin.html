@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>NEXUS — Admin</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,600;0,9..40,700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/assets/css/style.css" />
+    <link rel="stylesheet" href="/assets/css/glass.css" />
+    <link rel="stylesheet" href="/assets/css/dashboard.css" />
+  </head>
+  <body>
+    <div class="nexus-shell">
+      <aside class="nexus-sidebar glass" id="nexus-sidebar"></aside>
+      <main class="nexus-main">
+        <div class="page-head">
+          <div>
+            <h1>Admin</h1>
+            <p style="margin: 0">Approvals, projects, corrections, and reputation.</p>
+          </div>
+          <a class="btn secondary" href="/dashboard">Back to app</a>
+        </div>
+        <div class="glass glass-card" style="margin-bottom: 1.25rem">
+          <h2 style="margin-top: 0">Pending approvals</h2>
+          <div class="table-wrap">
+            <table class="data">
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>Email</th>
+                  <th>Role</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody id="pending-body"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="split-panels">
+          <div class="glass glass-card">
+            <h2 style="margin-top: 0">Assign points</h2>
+            <form id="form-points" class="form-grid" style="margin-top: 0.75rem">
+              <div>
+                <label>User public UID</label>
+                <input name="public_uid" required />
+              </div>
+              <div>
+                <label>Points (+/-)</label>
+                <input name="points" type="number" required value="10" />
+              </div>
+              <button type="submit" class="btn">Apply</button>
+            </form>
+          </div>
+          <div class="glass glass-card">
+            <h2 style="margin-top: 0">Approved users (delete)</h2>
+            <div id="users-admin" style="margin-top: 0.75rem; max-height: 220px; overflow-y: auto"></div>
+          </div>
+        </div>
+        <div class="glass glass-card" style="margin-top: 1.25rem">
+          <h2 style="margin-top: 0">Projects</h2>
+          <div class="table-wrap">
+            <table class="data">
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Title</th>
+                  <th>Status</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody id="projects-admin-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </main>
+    </div>
+    <script src="/assets/js/auth.js"></script>
+    <script src="/assets/js/dashboard.js"></script>
+    <script>
+      fetchMe().then((u) => {
+        if (!u || !u.is_admin) window.location.href = "/dashboard";
+      });
+      nexusNav("dashboard");
+      function esc(s) {
+        const d = document.createElement("div");
+        d.textContent = s || "";
+        return d.innerHTML;
+      }
+      async function loadPending() {
+        const d = await api("/api/admin/pending-users");
+        const tb = document.getElementById("pending-body");
+        tb.innerHTML = (d.users || [])
+          .map(
+            (u) => `<tr>
+            <td>${esc(u.name)}</td>
+            <td>${esc(u.email)}</td>
+            <td>${esc(u.preferred_role || "")}</td>
+            <td><button class="btn" data-approve="${u.id}">Approve</button>
+            <button class="btn danger" data-del="${u.id}" style="margin-left:0.35rem;">Delete</button></td>
+          </tr>`
+          )
+          .join("");
+        tb.querySelectorAll("[data-approve]").forEach((btn) => {
+          btn.onclick = async () => {
+            await api(`/api/admin/approve/${btn.getAttribute("data-approve")}`, {
+              method: "POST",
+            });
+            toast("Approved");
+            loadPending();
+            loadUsers();
+          };
+        });
+        tb.querySelectorAll("[data-del]").forEach((btn) => {
+          btn.onclick = async () => {
+            if (!confirm("Delete this user?")) return;
+            await api(`/api/admin/users/${btn.getAttribute("data-del")}`, {
+              method: "DELETE",
+            });
+            toast("Deleted");
+            loadPending();
+            loadUsers();
+          };
+        });
+      }
+      async function loadUsers() {
+        const d = await api("/api/users");
+        const box = document.getElementById("users-admin");
+        box.innerHTML = (d.users || [])
+          .map(
+            (u) =>
+              `<div style="display:flex;justify-content:space-between;align-items:center;padding:0.35rem 0;border-bottom:1px solid rgba(255,255,255,0.06);">
+              <span>${esc(u.name)} · ${esc(u.public_uid)} · ${u.points} pts</span>
+              <button class="btn danger" style="padding:0.35rem 0.65rem;font-size:0.8rem;" data-uid="${u.id}">Delete</button>
+            </div>`
+          )
+          .join("");
+        box.querySelectorAll("button[data-uid]").forEach((btn) => {
+          btn.onclick = async () => {
+            if (!confirm("Delete user?")) return;
+            await api(`/api/admin/users/${btn.getAttribute("data-uid")}`, {
+              method: "DELETE",
+            });
+            toast("Deleted");
+            loadUsers();
+          };
+        });
+      }
+      async function loadProjects() {
+        const d = await api("/api/admin/projects");
+        const tb = document.getElementById("projects-admin-body");
+        tb.innerHTML = (d.projects || [])
+          .map(
+            (p) => `<tr>
+            <td>${p.id}</td>
+            <td>${esc(p.title)}</td>
+            <td>${esc(p.status)}</td>
+            <td><button class="btn secondary" data-cor="${p.id}">Send for correction</button></td>
+          </tr>`
+          )
+          .join("");
+        tb.querySelectorAll("[data-cor]").forEach((btn) => {
+          btn.onclick = async () => {
+            await api(
+              `/api/admin/projects/${btn.getAttribute("data-cor")}/correction`,
+              { method: "POST", body: {} }
+            );
+            toast("Marked for correction");
+            loadProjects();
+          };
+        });
+      }
+      document.getElementById("form-points").onsubmit = async (e) => {
+        e.preventDefault();
+        const fd = new FormData(e.target);
+        await api("/api/admin/points", {
+          method: "POST",
+          body: {
+            public_uid: fd.get("public_uid"),
+            points: Number(fd.get("points")),
+          },
+        });
+        toast("Points updated");
+        loadUsers();
+      };
+      loadPending()
+        .then(() => loadUsers())
+        .then(() => loadProjects())
+        .catch((e) => toast(e.message, true));
+    </script>
+  </body>
+</html>

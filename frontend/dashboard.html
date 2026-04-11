@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>NEXUS — Dashboard</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,600;0,9..40,700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/assets/css/style.css" />
+    <link rel="stylesheet" href="/assets/css/glass.css" />
+    <link rel="stylesheet" href="/assets/css/dashboard.css" />
+  </head>
+  <body>
+    <div class="nexus-shell">
+      <aside class="nexus-sidebar glass" id="nexus-sidebar"></aside>
+      <main class="nexus-main">
+        <div class="page-head">
+          <div>
+            <h1>Overview</h1>
+            <p style="margin: 0">Welcome back — ship something great today.</p>
+          </div>
+        </div>
+        <div class="grid-cards" style="margin-bottom: 1.5rem">
+          <div class="glass glass-card glow-ring">
+            <span class="badge">Projects</span>
+            <h2 id="stat-projects" style="margin: 0.5rem 0 0; font-size: 2rem">—</h2>
+          </div>
+          <div class="glass glass-card glow-ring">
+            <span class="badge">Hackathons</span>
+            <h2 id="stat-hackathons" style="margin: 0.5rem 0 0; font-size: 2rem">—</h2>
+          </div>
+          <div class="glass glass-card glow-ring">
+            <span class="badge">Points</span>
+            <h2 id="stat-points" style="margin: 0.5rem 0 0; font-size: 2rem">—</h2>
+          </div>
+        </div>
+        <div class="split-panels">
+          <div class="glass glass-card">
+            <h2 style="margin-top: 0">Leaderboard</h2>
+            <div id="leaderboard" style="margin-top: 0.75rem"></div>
+          </div>
+          <div class="glass glass-card">
+            <h2 style="margin-top: 0">Quick links</h2>
+            <p style="margin-top: 0.75rem">
+              <a href="/projects">Open projects</a> ·
+              <a href="/hackathons">Browse hackathons</a> ·
+              <a href="/community">Find teammates</a>
+            </p>
+          </div>
+        </div>
+      </main>
+    </div>
+    <div class="modal-overlay" id="settings-modal">
+      <div class="modal glass glass-card glow-ring">
+        <h2 style="margin-top: 0">Settings</h2>
+        <p style="color: var(--muted)">
+          Admin mode is tucked away here as requested.
+        </p>
+        <p id="admin-mode-wrap" style="display: none; margin-top: 1rem">
+          <a class="btn" href="/admin">Open admin panel</a>
+        </p>
+        <button
+          type="button"
+          class="btn secondary"
+          style="margin-top: 1rem"
+          id="settings-close"
+        >
+          Close
+        </button>
+      </div>
+    </div>
+    <script src="/assets/js/auth.js"></script>
+    <script src="/assets/js/dashboard.js"></script>
+    <script>
+      requireAuthPage();
+      nexusNav("dashboard");
+      document.getElementById("settings-close").onclick = () =>
+        document.getElementById("settings-modal").classList.remove("show");
+      api("/api/auth/me")
+        .then((me) => {
+          document.getElementById("stat-points").textContent =
+            me.user?.points ?? 0;
+        })
+        .catch(() => {});
+      Promise.allSettled([
+        api("/api/projects"),
+        api("/api/hackathons"),
+        api("/api/users/leaderboard"),
+      ]).then((results) => {
+        const pr =
+          results[0].status === "fulfilled" ? results[0].value : { projects: [] };
+        const hk =
+          results[1].status === "fulfilled" ? results[1].value : { hackathons: [] };
+        const lb =
+          results[2].status === "fulfilled" ? results[2].value : { users: [] };
+        document.getElementById("stat-projects").textContent =
+          pr.projects?.length ?? 0;
+        document.getElementById("stat-hackathons").textContent =
+          hk.hackathons?.length ?? 0;
+        const list = document.getElementById("leaderboard");
+        const rows = (lb.users || [])
+          .slice(0, 8)
+          .map(
+            (u, i) =>
+              `<div style="display:flex;justify-content:space-between;padding:0.35rem 0;border-bottom:1px solid rgba(255,255,255,0.06);"><span>${i + 1}. ${u.name}</span><span class="badge">${u.points} pts</span></div>`
+          )
+          .join("");
+        list.innerHTML =
+          rows || '<p class="empty-state" style="padding:0;">No data.</p>';
+        if (results.some((r) => r.status === "rejected")) {
+          toast("Some dashboard sections could not load.", true);
+        }
+      });
+    </script>
+  </body>
+</html>
